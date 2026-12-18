@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard SPK: Peramalan Wisman Soekarno-Hatta & MCDM</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="https://cdn.plot.ly/plotly-2.35.2.min.js" crossorigin="anonymous"></script>
+</head>
+<body>
+  <div class="container">
+    <header class="masthead">
+      <div>
+        <h1>Proyeksi Wisman Soekarno-Hatta dan Seleksi Model SPK (IK566)</h1>
+        <p class="masthead-sub">
+          Data BPS bulanan Jan 2008 sampai Des 2019 (144 bulan), evaluasi kronologis 12 bulan terakhir (2019),
+          dan pengambilan keputusan Cara A memakai AHP, TOPSIS, serta PROMETHEE II.
+        </p>
+      </div>
+      <aside class="verdict-box" aria-label="Ringkasan Keputusan Akhir">
+        <p class="verdict-label">Keputusan Model Operasional Rutin</p>
+        <p class="verdict-title" id="top-verdict-name">Holt-Winters aditif (Peringkat 1)</p>
+        <div class="verdict-metrics">
+          <span>MAPE (Lembar 1/5): <strong>10.78%</strong></span>
+          <span>CR AHP: <strong>0.0283</strong></span>
+          <span>Spearman: <strong>1.0000</strong></span>
+          <span>Sensitivitas 20%: <strong>10/10 stabil</strong></span>
+        </div>
+      </aside>
+    </header>
+
+    <div class="tab-bar" role="tablist" aria-label="Bagian Dashboard">
+      <button type="button" class="tab-btn" role="tab" id="tab-forecast" aria-selected="true" aria-controls="panel-forecast">
+        1. Peramalan Deret Waktu (Tahap 1 &amp; 2)
+      </button>
+      <button type="button" class="tab-btn" role="tab" id="tab-mcdm" aria-selected="false" aria-controls="panel-mcdm" tabindex="-1">
+        2. Keputusan MCDM &amp; Sensitivitas (Tahap 3)
+      </button>
+    </div>
+
+    <main>
+      <div id="global-load-state" class="ui-state" role="status">
+        Memuat pustaka grafik interaktif Plotly.js...
+      </div>
+      <div id="global-error-state" class="ui-state is-error" role="alert" hidden>
+        Pustaka grafik Plotly.js gagal dimuat (kemungkinan koneksi offline atau CDN terblokir). Tabel evaluasi dan simulasi perhitungan MCDM di bawah tetap berjalan normal.
+      </div>
+
+      <!-- TAB 1: FORECASTING -->
+      <section id="panel-forecast" class="tabpanel" role="tabpanel" aria-labelledby="tab-forecast">
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Bagaimana pola kunjungan wisman Soekarno-Hatta sepanjang 2008 sampai 2019?</h2>
+              <p class="panel-desc">
+                132 bulan latih (Jan 2008 sampai Des 2018) dan 12 bulan uji kronologis (Jan sampai Des 2019). Periode 2020 ke atas dikecualikan untuk menghindari structural break COVID-19.
+              </p>
+            </div>
+          </div>
+          <div class="chart-shell">
+            <div id="chart-history" class="chart-box" aria-label="Grafik deret waktu historis wisman 2008 sampai 2019"></div>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Seberapa akurat ramalan tiap model pada data uji 2019?</h2>
+              <p class="panel-desc">
+                Aktifkan atau matikan model untuk membandingkan kurva prediksi terhadap data aktual 2019 (termasuk pita kepercayaan 95% SARIMA).
+              </p>
+            </div>
+          </div>
+
+          <div class="split-grid">
+            <div class="control-group">
+              <h3>Pilih Model di Grafik 2019</h3>
+              <div id="model-filters" class="check-list"></div>
+              <div class="btn-row">
+                <button type="button" id="btn-show-all" class="btn-secondary">Tampilkan Semua</button>
+                <button type="button" id="btn-clear-all" class="btn-secondary">Kosongkan</button>
+              </div>
+            </div>
+
+            <div>
+              <div id="forecast-empty-state" class="ui-state" hidden>
+                <p>Tidak ada model yang dipilih. Aktifkan minimal satu model di panel kiri untuk menampilkan kurva perbandingan 2019.</p>
+                <button type="button" id="btn-empty-restore" class="btn-primary">Aktifkan Semua Model</button>
+              </div>
+              <div class="chart-shell" id="forecast-chart-wrap">
+                <div id="chart-compare" class="chart-box" aria-label="Grafik perbandingan aktual vs prediksi model tahun 2019"></div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Rekap Evaluasi Model Peramalan (Tahap 1 dan Tahap 2)</h2>
+              <p class="panel-desc">Semua metrik error dievaluasi pada 12 bulan data uji dengan ukuran MAE, RMSE, dan MAPE.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>Tahap &amp; Konfigurasi</th>
+                  <th class="num">MAE</th>
+                  <th class="num">RMSE</th>
+                  <th class="num">MAPE (%)</th>
+                  <th class="num">Waktu (dtk)</th>
+                  <th>Catatan</th>
+                </tr>
+              </thead>
+              <tbody id="forecast-table-body"></tbody>
+            </table>
+          </div>
+          <p class="note">
+            Catatan konsistensi data: kurva uji 2019 pada grafik di atas diambil langsung dari output run <code>data_wisman.csv</code> (<code>tahap 1.ipynb</code> dan <code>Tahap_2.ipynb</code>). Pada <code>Lembar 1</code> dan <code>Lembar 5</code> kelompok memakai hasil <code>Exponential_Smoothing.ipynb</code> untuk Holt-Winters aditif (MAPE 10.78%) dan Holt (MAPE 17.83%).
+          </p>
+        </article>
+      </section>
+
+      <!-- TAB 2: MCDM -->
+      <section id="panel-mcdm" class="tabpanel" role="tabpanel" aria-labelledby="tab-mcdm" hidden>
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Simulasi Bobot AHP dan Uji Sensitivitas (TOPSIS vs PROMETHEE II)</h2>
+              <p class="panel-desc">
+                Geser bobot tiap kriteria atau klik skenario ±20% untuk menguji kestabilan peringkat model secara langsung di browser.
+              </p>
+            </div>
+          </div>
+
+          <div class="status-strip" id="mcdm-live-status" aria-live="polite"></div>
+
+          <div class="split-grid">
+            <div class="control-group">
+              <h3>Kontrol Bobot Kriteria</h3>
+              <div id="weight-sliders"></div>
+              <div class="btn-row">
+                <button type="button" id="btn-reset-ahp" class="btn-primary">Reset ke Bobot AHP</button>
+              </div>
+              <div class="preset-grid" id="sensitivity-presets" aria-label="Preset Skenario Sensitivitas 20 Persen"></div>
+            </div>
+
+            <div>
+              <div class="chart-shell">
+                <div id="chart-mcdm" class="chart-box is-mcdm" aria-label="Grafik perbandingan skor TOPSIS dan net flow PROMETHEE II"></div>
+              </div>
+              <div class="table-wrap" style="margin-top: 1rem;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Alternatif</th>
+                      <th class="num">TOPSIS (Ci)</th>
+                      <th class="num">Rank TOPSIS</th>
+                      <th class="num">PROMETHEE II (phi)</th>
+                      <th class="num">Rank PROMETHEE</th>
+                    </tr>
+                  </thead>
+                  <tbody id="mcdm-ranking-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <div class="two-col">
+          <article class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Lembar 5: Matriks Keputusan (5 Alternatif x 5 Kriteria)</h2>
+                <p class="panel-desc">Bobot dasar dari AHP matriks Saaty 5x5 (lambda_max = 5.1269, CI = 0.0317, CR = 0.0283).</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Alternatif</th>
+                    <th class="num">K1: MAPE (%) [Cost]</th>
+                    <th class="num">K2: Waktu (dtk) [Cost]</th>
+                    <th class="num">K3: Interp. [Benefit]</th>
+                    <th class="num">K4: Interval [Benefit]</th>
+                    <th class="num">K5: Efisiensi [Benefit]</th>
+                  </tr>
+                </thead>
+                <tbody id="lembar5-body"></tbody>
+              </table>
+            </div>
+            <p class="note">
+              Ambang PROMETHEE II Tipe V (Linear): K1 (q=1.0, p=5.0), K2 (q=1.0, p=15.0), K3 sampai K5 (q=0, p=2.0).
+            </p>
+          </article>
+
+          <article class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Ringkasan Uji Sensitivitas 10 Skenario (±20%)</h2>
+                <p class="panel-desc">Setiap bobot kriteria diubah +20% dan -20% lalu dinormalisasi ulang agar total bobot tetap 1.0.</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Skenario</th>
+                    <th class="num">Bobot Baru</th>
+                    <th>Juara TOPSIS</th>
+                    <th>Juara PROMETHEE II</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="sensitivity-table-body"></tbody>
+              </table>
+            </div>
+            <p class="note">
+              Rekomendasi operasional: gunakan <strong>Holt-Winters aditif</strong> untuk proyeksi rutin bulanan Bandara Soekarno-Hatta, dengan evaluasi ulang berkala bila terjadi guncangan ekstrem (structural break).
+            </p>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>Sumber data: BPS Kunjungan Wisman Soekarno-Hatta (2008 sampai 2019)</span>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // 1. Data Historis 2008-01 s.d. 2019-12 (144 bulan, BPS Soekarno-Hatta)
+      const HIST_VALUES = [
+        101190, 110477, 123981, 105338, 122627, 120270, 145535, 149635, 97764, 120683, 117008, 150209,
+        92136, 97985, 121699, 96709, 119231, 125111, 150924, 123405, 87047, 117911, 127299, 130983,
+        117422, 121727, 183449, 173906, 183218, 155951, 180353, 142050, 125439, 153300, 147579, 139242,
+        138987, 144299, 160650, 151989, 150407, 164689, 200180, 142974, 169777, 175068, 171215, 162787,
+        156654, 154698, 165927, 161005, 185932, 169682, 190320, 140077, 182214, 184894, 185112, 177335,
+        160998, 180453, 186548, 162682, 179737, 211118, 188800, 188854, 201336, 191460, 199511, 189005,
+        187123, 180362, 194720, 180787, 184534, 208624, 169135, 218903, 174169, 177274, 180208, 190598,
+        165746, 170741, 203019, 159873, 189307, 174319, 175347, 252914, 212706, 197487, 216517, 186299,
+        153503, 164317, 202669, 188369, 187545, 150956, 217452, 270496, 229964, 237914, 219246, 193629,
+        203067, 191933, 222497, 228611, 220817, 174669, 297360, 289000, 227687, 232014, 231183, 230483,
+        210494, 201981, 244467, 224978, 191631, 182887, 322808, 308698, 250058, 244775, 206820, 224989,
+        174963, 196183, 214161, 196977, 156654, 190031, 267143, 251596, 211775, 189231, 183759, 186723
+      ];
+
+      const HIST_DATES = [];
+      for (let y = 2008; y <= 2019; y++) {
+        for (let m = 1; m <= 12; m++) {
+          HIST_DATES.push(`${y}-${String(m).padStart(2, "0")}-01`);
+        }
+      }
+
+      const TEST_DATES = HIST_DATES.slice(132);
+      const TEST_ACTUAL = HIST_VALUES.slice(132);
+
+      // 2. Prediksi Model Tahun Uji 2019 (diverifikasi langsung dari data_wisman.csv & Tahap_2.ipynb)
+      const FORECAST_SERIES = [
+        {
+          id: "sarima",
+          name: "SARIMA (0,1,1)(0,1,1)[12]",
+          color: "#154C79",
+          dash: "solid",
+          values: [206843, 198541, 239047, 223415, 195138, 180045, 314488, 303594, 245171, 241645, 210101, 223994],
+          lo95: [164206, 150282, 185755, 165525, 132991, 113913, 244598, 230139, 168316, 161533, 126860, 137739],
+          hi95: [249480, 246801, 292340, 281305, 257286, 246177, 384377, 377049, 322026, 321756, 293341, 310250],
+          defaultOn: true
+        },
+        {
+          id: "hw_2019",
+          name: "HW Aditif (2019 heuristic)",
+          color: "#0F766E",
+          dash: "dash",
+          values: [205138, 198138, 238968, 224814, 203676, 192177, 316680, 297022, 237063, 235328, 211908, 227829],
+          defaultOn: true
+        },
+        {
+          id: "wma3",
+          name: "WMA (3; 0.2/0.3/0.5)",
+          color: "#B45309",
+          dash: "dot",
+          values: new Array(12).fill(223496),
+          defaultOn: true
+        },
+        {
+          id: "stl",
+          name: "STL + ARIMA (2,1,2)",
+          color: "#7C2D12",
+          dash: "dashdot",
+          values: [217258, 205762, 247197, 236546, 202923, 188615, 336008, 320654, 257903, 256627, 229946, 240108],
+          defaultOn: false
+        },
+        {
+          id: "arima_man",
+          name: "ARIMA Manual (3,1,2)",
+          color: "#4B5563",
+          dash: "dot",
+          values: [237191, 238078, 237665, 237205, 237340, 237255, 237338, 237281, 237322, 237291, 237314, 237297],
+          defaultOn: false
+        },
+        {
+          id: "lstm",
+          name: "LSTM (2-layer Recursive)",
+          color: "#991B1B",
+          dash: "dash",
+          values: [227904, 231964, 223946, 210257, 180419, 195766, 332559, 348347, 268878, 261063, 248688, 239854],
+          defaultOn: true
+        }
+      ];
+
+      // Tabel Evaluasi Lengkap (Lembar 1 & Tahap 2)
+      const FORECAST_TABLE = [
+        { model: "Holt-Winters aditif (Lembar 1 & 5)", config: "ES Musiman Aditif (Exponential_Smoothing.ipynb)", mae: 23187.26, rmse: 30737.04, mape: 10.78, time: 0.22, note: "Terbaik Tahap 1 & Pemenang MCDM" },
+        { model: "Holt-Winters aditif (2019 heuristic)", config: "ES Musiman Aditif (s=12, data_wisman.csv)", mae: 30795.37, rmse: 34501.52, mape: 15.44, time: 0.22, note: "Validasi pada test 2019" },
+        { model: "SARIMA", config: "Tahap 2: (0,1,1)(0,1,1)[12]", mae: 31899.96, rmse: 35132.90, mape: 15.87, time: 0.20, note: "Punya interval kepercayaan 95%" },
+        { model: "WMA", config: "Tahap 1: Jendela 3, bobot 0.2/0.3/0.5", mae: 33853.83, rmse: 36987.36, mape: 17.69, time: 0.001, note: "Terbaik ke-2 di Lembar 1" },
+        { model: "Holt (Lembar 1 & 5)", config: "Tahap 1: Double ES", mae: 38737.37, rmse: 46203.11, mape: 17.83, time: 0.06, note: "Terbaik ke-3 di Lembar 1" },
+        { model: "MA (3)", config: "Tahap 1: Jendela 3 bulan", mae: 35208.83, rmse: 38225.67, mape: 18.45, time: null, note: "Responsif, mengabaikan puncak musiman" },
+        { model: "MA (12)", config: "Tahap 1: Jendela 12 bulan", mae: 41222.72, rmse: 44432.92, mape: 21.86, time: null, note: "Stabil, lambat ikuti tren" },
+        { model: "STL + ARIMA", config: "Tahap 1: STL (s=12) + ARIMA(2,1,2)", mae: 43598.50, rmse: 48170.73, mape: 21.60, time: null, note: "Kekuatan tren 0.87, musiman 0.71" },
+        { model: "LSTM", config: "Tahap 2: 2-layer (64->32), window=12, epoch 103", mae: 45870.65, rmse: 53269.80, mape: 22.47, time: 31.55, note: "Overfit lonjakan tren 2018 ke 2019" },
+        { model: "ARIMA Manual", config: "Tahap 1: ARIMA(3,1,2)", mae: 43135.11, rmse: 46565.44, mape: 22.93, time: null, note: "Non-musiman, flat di 2019" },
+        { model: "ARIMA (auto_arima)", config: "Tahap 1: ARIMA(2,1,3)", mae: 53209.20, rmse: 59851.20, mape: 28.74, time: null, note: "Non-musiman" }
+      ];
+
+      // 3. Data MCDM (Lembar 5 & tahap_3.ipynb)
+      const MCDM_ALTS = ["SARIMA", "LSTM", "Holt-Winters aditif", "WMA", "Holt"];
+      const MCDM_CRIT = [
+        { key: "K1", name: "MAPE (%)", type: "cost", w: 0.4691, q: 1.0, p: 5.0 },
+        { key: "K2", name: "Waktu Latih (dtk)", type: "cost", w: 0.0427, q: 1.0, p: 15.0 },
+        { key: "K3", name: "Interpretabilitas (1-5)", type: "benefit", w: 0.2010, q: 0.0, p: 2.0 },
+        { key: "K4", name: "Interval Kepercayaan (1-5)", type: "benefit", w: 0.2010, q: 0.0, p: 2.0 },
+        { key: "K5", name: "Efisiensi Data (1-5)", type: "benefit", w: 0.0862, q: 0.0, p: 2.0 }
+      ];
+      const MCDM_MATRIX = [
+        [15.87, 0.20, 3, 5, 3],
+        [22.47, 31.55, 1, 1, 1],
+        [10.78, 0.22, 4, 4, 4],
+        [17.69, 0.001, 5, 1, 5],
+        [17.83, 0.06, 4, 4, 4]
+      ];
+      const AHP_BASE_WEIGHTS = MCDM_CRIT.map((c) => c.w);
+      let currentWeights = AHP_BASE_WEIGHTS.slice();
+      let activePreset = "base";
+      let plotlyReady = false;
+      const selectedModels = new Set(FORECAST_SERIES.filter((s) => s.defaultOn).map((s) => s.id));
+
+      // Helpers
+      function formatInt(val) {
+        return Math.round(val).toLocaleString("id-ID");
+      }
+
+      function normalizeWeights(arr) {
+        const sum = arr.reduce((a, b) => a + b, 0);
+        return sum > 0 ? arr.map((v) => v / sum) : AHP_BASE_WEIGHTS.slice();
+      }
+
+      function computeTopsis(matrix, weights, criteria) {
+        const m = matrix.length;
+        const k = criteria.length;
+        const denom = new Array(k).fill(0);
+        for (let j = 0; j < k; j++) {
+          let sq = 0;
+          for (let i = 0; i < m; i++) sq += matrix[i][j] * matrix[i][j];
+          denom[j] = Math.sqrt(sq) || 1;
+        }
+        const V = matrix.map((row) => row.map((val, j) => (val / denom[j]) * weights[j]));
+        const Apos = new Array(k);
+        const Aneg = new Array(k);
+        for (let j = 0; j < k; j++) {
+          const col = V.map((r) => r[j]);
+          if (criteria[j].type === "cost") {
+            Apos[j] = Math.min(...col);
+            Aneg[j] = Math.max(...col);
+          } else {
+            Apos[j] = Math.max(...col);
+            Aneg[j] = Math.min(...col);
+          }
+        }
+        return V.map((row) => {
+          let dp = 0;
+          let dn = 0;
+          for (let j = 0; j < k; j++) {
+            dp += (row[j] - Apos[j]) ** 2;
+            dn += (row[j] - Aneg[j]) ** 2;
+          }
+          dp = Math.sqrt(dp);
+          dn = Math.sqrt(dn);
+          return dn / (dp + dn || 1);
+        });
+      }
+
+      function computePromethee2(matrix, weights, criteria) {
+        const m = matrix.length;
+        const k = criteria.length;
+        const pi = Array.from({ length: m }, () => new Array(m).fill(0));
+        for (let a = 0; a < m; a++) {
+          for (let b = 0; b < m; b++) {
+            if (a === b) continue;
+            let pref = 0;
+            for (let j = 0; j < k; j++) {
+              const d = criteria[j].type === "benefit"
+                ? matrix[a][j] - matrix[b][j]
+                : matrix[b][j] - matrix[a][j];
+              const q = criteria[j].q;
+              const p = criteria[j].p;
+              let pj = 0;
+              if (d > q) {
+                pj = d >= p ? 1 : (d - q) / (p - q);
+              }
+              pref += weights[j] * pj;
+            }
+            pi[a][b] = pref;
+          }
+        }
+        return MCDM_ALTS.map((_, a) => {
+          const phiPlus = pi[a].reduce((s, v) => s + v, 0) / (m - 1);
+          const phiMinus = pi.reduce((s, row) => s + row[a], 0) / (m - 1);
+          return phiPlus - phiMinus;
+        });
+      }
+
+      function getRanks(scores) {
+        const order = scores.map((v, i) => ({ v, i })).sort((a, b) => b.v - a.v);
+        const ranks = new Array(scores.length);
+        order.forEach((item, idx) => {
+          ranks[item.i] = idx + 1;
+        });
+        return ranks;
+      }
+
+      function spearman(r1, r2) {
+        const n = r1.length;
+        let d2 = 0;
+        for (let i = 0; i < n; i++) d2 += (r1[i] - r2[i]) ** 2;
+        return 1 - (6 * d2) / (n * (n * n - 1));
+      }
+
+      // Render Static Tables (work even without Plotly CDN)
+      function renderForecastTable() {
+        const tbody = document.getElementById("forecast-table-body");
+        tbody.innerHTML = FORECAST_TABLE.map((r, idx) => `
+          <tr class="${idx === 0 ? "is-winner" : ""}">
+            <td>${r.model}</td>
+            <td>${r.config}</td>
+            <td class="num">${r.mae.toLocaleString("id-ID", { minimumFractionDigits: 2 })}</td>
+            <td class="num">${r.rmse.toLocaleString("id-ID", { minimumFractionDigits: 2 })}</td>
+            <td class="num">${r.mape.toFixed(2)}</td>
+            <td class="num">${r.time !== null ? r.time : "-"}</td>
+            <td>${r.note}</td>
+          </tr>
+        `).join("");
+      }
+
+      function renderLembar5AndSensitivity() {
+        const l5Body = document.getElementById("lembar5-body");
+        l5Body.innerHTML = MCDM_ALTS.map((alt, i) => `
+          <tr class="${alt === "Holt-Winters aditif" ? "is-winner" : ""}">
+            <td>${alt}</td>
+            <td class="num">${MCDM_MATRIX[i][0].toFixed(2)}</td>
+            <td class="num">${MCDM_MATRIX[i][1]}</td>
+            <td class="num">${MCDM_MATRIX[i][2]}</td>
+            <td class="num">${MCDM_MATRIX[i][3]}</td>
+            <td class="num">${MCDM_MATRIX[i][4]}</td>
+          </tr>
+        `).join("");
+
+        const sensBody = document.getElementById("sensitivity-table-body");
+        const rows = [];
+        MCDM_CRIT.forEach((c, idx) => {
+          [0.20, -0.20].forEach((delta) => {
+            const raw = AHP_BASE_WEIGHTS.slice();
+            raw[idx] = raw[idx] * (1 + delta);
+            const norm = normalizeWeights(raw);
+            const ci = computeTopsis(MCDM_MATRIX, norm, MCDM_CRIT);
+            const phi = computePromethee2(MCDM_MATRIX, norm, MCDM_CRIT);
+            const winT = MCDM_ALTS[ci.indexOf(Math.max(...ci))];
+            const winP = MCDM_ALTS[phi.indexOf(Math.max(...phi))];
+            const stable = winT === "Holt-Winters aditif" && winP === "Holt-Winters aditif";
+            rows.push(`
+              <tr>
+                <td>${c.key} (${delta > 0 ? "+20%" : "-20%"})</td>
+                <td class="num">${norm[idx].toFixed(4)}</td>
+                <td>${winT}</td>
+                <td>${winP}</td>
+                <td><span class="tag ${stable ? "tag-ok" : "tag-warn"}">${stable ? "Stabil" : "Berubah"}</span></td>
+              </tr>
+            `);
+          });
+        });
+        sensBody.innerHTML = rows.join("");
+      }
+
+      // Render Model Checkboxes
+      function renderModelFilters() {
+        const container = document.getElementById("model-filters");
+        container.innerHTML = FORECAST_SERIES.map((s) => `
+          <label class="check-item" for="chk-${s.id}">
+            <input type="checkbox" id="chk-${s.id}" data-model-id="${s.id}" ${selectedModels.has(s.id) ? "checked" : ""}>
+            <span class="swatch" style="background:${s.color};"></span>
+            <span>${s.name}</span>
+          </label>
+        `).join("");
+
+        container.querySelectorAll("input[type='checkbox']").forEach((chk) => {
+          chk.addEventListener("change", (e) => {
+            const id = e.target.dataset.modelId;
+            if (e.target.checked) selectedModels.add(id);
+            else selectedModels.delete(id);
+            renderCompareChart();
+          });
+        });
+      }
+
+      // Plotly Charts
+      const PLOT_LAYOUT_BASE = {
+        paper_bgcolor: "#FFFFFF",
+        plot_bgcolor: "#FFFFFF",
+        font: { family: "Segoe UI, system-ui, sans-serif", color: "#17191C", size: 12 },
+        margin: { t: 24, r: 20, b: 48, l: 64 },
+        hovermode: "x unified"
+      };
+      const PLOT_CONFIG = { responsive: true, displayModeBar: false };
+
+      function renderHistoryChart() {
+        if (!plotlyReady) return;
+        const isNarrow = window.innerWidth <= 640;
+        const traces = [
+          {
+            x: HIST_DATES.slice(0, 132),
+            y: HIST_VALUES.slice(0, 132),
+            type: "scatter",
+            mode: "lines",
+            name: "Train (2008-2018)",
+            line: { color: "#154C79", width: 2 }
+          },
+          {
+            x: HIST_DATES.slice(131),
+            y: HIST_VALUES.slice(131),
+            type: "scatter",
+            mode: "lines+markers",
+            name: "Test (2019)",
+            line: { color: "#B45309", width: 2.2 },
+            marker: { size: 5 }
+          }
+        ];
+        const layout = {
+          ...PLOT_LAYOUT_BASE,
+          margin: { t: isNarrow ? 36 : 28, r: 12, b: 48, l: isNarrow ? 50 : 64 },
+          xaxis: { title: "Periode Bulanan", gridcolor: "#EEEDE7" },
+          yaxis: { title: isNarrow ? "" : "Jumlah Kunjungan", tickformat: ",d", gridcolor: "#EEEDE7", automargin: true },
+          legend: { orientation: "h", y: 1.04, yanchor: "bottom", x: 0 },
+          annotations: [
+            { x: "2018-07-01", y: 322808, text: "Puncak: 322.808", showarrow: true, arrowhead: 2, ax: -40, ay: -20, font: { size: 11 } },
+            { x: "2009-09-01", y: 87047, text: "Terendah: 87.047", showarrow: true, arrowhead: 2, ax: 32, ay: 24, font: { size: 11 } }
+          ]
+        };
+        Plotly.react("chart-history", traces, layout, PLOT_CONFIG);
+      }
+
+      function renderCompareChart() {
+        const emptyEl = document.getElementById("forecast-empty-state");
+        const wrapEl = document.getElementById("forecast-chart-wrap");
+        if (selectedModels.size === 0) {
+          emptyEl.hidden = false;
+          wrapEl.hidden = true;
+          return;
+        }
+        emptyEl.hidden = true;
+        wrapEl.hidden = false;
+        if (!plotlyReady) return;
+
+        const isNarrow = window.innerWidth <= 640;
+        const traces = [
+          {
+            x: TEST_DATES,
+            y: TEST_ACTUAL,
+            type: "scatter",
+            mode: "lines+markers",
+            name: "Aktual 2019",
+            line: { color: "#17191C", width: 3 },
+            marker: { size: 6 }
+          }
+        ];
+
+        FORECAST_SERIES.forEach((s) => {
+          if (!selectedModels.has(s.id)) return;
+          if (s.lo95 && s.hi95) {
+            traces.push({
+              x: TEST_DATES.concat(TEST_DATES.slice().reverse()),
+              y: s.hi95.concat(s.lo95.slice().reverse()),
+              fill: "toself",
+              fillcolor: "rgba(21, 76, 121, 0.12)",
+              line: { color: "transparent" },
+              name: "SARIMA 95% CI",
+              hoverinfo: "skip"
+            });
+          }
+          traces.push({
+            x: TEST_DATES,
+            y: s.values,
+            type: "scatter",
+            mode: "lines+markers",
+            name: s.name,
+            line: { color: s.color, width: 2, dash: s.dash },
+            marker: { size: 4 }
+          });
+        });
+
+        const layout = {
+          ...PLOT_LAYOUT_BASE,
+          xaxis: { title: { text: "Bulan Uji (2019)", standoff: 10 }, gridcolor: "#EEEDE7" },
+          yaxis: { title: isNarrow ? "" : "Jumlah Kunjungan", tickformat: ",d", gridcolor: "#EEEDE7", automargin: true },
+          legend: { orientation: "h", y: isNarrow ? -0.34 : -0.24, yanchor: "top", x: 0, font: { size: isNarrow ? 10 : 12 } },
+          margin: { t: 16, r: 12, b: isNarrow ? 148 : 104, l: isNarrow ? 50 : 64 }
+        };
+        Plotly.react("chart-compare", traces, layout, PLOT_CONFIG);
+      }
+
+      // MCDM Interactive Controls & Render
+      function renderWeightControls() {
+        const slidersEl = document.getElementById("weight-sliders");
+        slidersEl.innerHTML = MCDM_CRIT.map((c, idx) => `
+          <div class="slider-row">
+            <div class="slider-head">
+              <label for="slider-${c.key}">${c.key}: ${c.name}</label>
+              <span class="slider-val" id="val-${c.key}">${(currentWeights[idx] * 100).toFixed(1)}%</span>
+            </div>
+            <input type="range" id="slider-${c.key}" min="0.01" max="0.80" step="0.005" value="${currentWeights[idx].toFixed(4)}">
+          </div>
+        `).join("");
+
+        MCDM_CRIT.forEach((c, idx) => {
+          document.getElementById(`slider-${c.key}`).addEventListener("input", (e) => {
+            const raw = currentWeights.slice();
+            raw[idx] = parseFloat(e.target.value);
+            currentWeights = normalizeWeights(raw);
+            activePreset = "custom";
+            syncSliderDOM();
+            updateMcdmView();
+          });
+        });
+
+        const presetEl = document.getElementById("sensitivity-presets");
+        const presets = [{ id: "base", label: "Baseline AHP" }];
+        MCDM_CRIT.forEach((c, idx) => {
+          presets.push({ id: `k${idx}_p`, label: `${c.key} +20%`, idx, delta: 0.20 });
+          presets.push({ id: `k${idx}_m`, label: `${c.key} -20%`, idx, delta: -0.20 });
+        });
+        presetEl.innerHTML = presets.map((p) => `
+          <button type="button" class="preset-btn ${p.id === activePreset ? "is-active" : ""}" data-preset="${p.id}">
+            ${p.label}
+          </button>
+        `).join("");
+
+        presetEl.querySelectorAll(".preset-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const pid = btn.dataset.preset;
+            activePreset = pid;
+            if (pid === "base") {
+              currentWeights = AHP_BASE_WEIGHTS.slice();
+            } else {
+              const found = presets.find((p) => p.id === pid);
+              const raw = AHP_BASE_WEIGHTS.slice();
+              raw[found.idx] = raw[found.idx] * (1 + found.delta);
+              currentWeights = normalizeWeights(raw);
+            }
+            syncSliderDOM();
+            updateMcdmView();
+          });
+        });
+      }
+
+      function syncSliderDOM() {
+        MCDM_CRIT.forEach((c, idx) => {
+          document.getElementById(`slider-${c.key}`).value = currentWeights[idx].toFixed(4);
+          document.getElementById(`val-${c.key}`).textContent = `${(currentWeights[idx] * 100).toFixed(1)}%`;
+        });
+        document.querySelectorAll(".preset-btn").forEach((btn) => {
+          btn.classList.toggle("is-active", btn.dataset.preset === activePreset);
+        });
+      }
+
+      function updateMcdmView() {
+        const ci = computeTopsis(MCDM_MATRIX, currentWeights, MCDM_CRIT);
+        const phi = computePromethee2(MCDM_MATRIX, currentWeights, MCDM_CRIT);
+        const rTop = getRanks(ci);
+        const rPro = getRanks(phi);
+        const rho = spearman(rTop, rPro);
+
+        const winT = MCDM_ALTS[rTop.indexOf(1)];
+        const winP = MCDM_ALTS[rPro.indexOf(1)];
+
+        const statusEl = document.getElementById("mcdm-live-status");
+        statusEl.innerHTML = `
+          <span>Juara TOPSIS: <strong>${winT}</strong></span>
+          <span>Juara PROMETHEE II: <strong>${winP}</strong></span>
+          <span>Korelasi Spearman: <strong>${rho.toFixed(4)}</strong></span>
+          <span class="tag ${winT === winP ? "tag-ok" : "tag-warn"}">
+            ${winT === winP ? "Kedua metode sepakat" : "Peringkat 1 berbeda"}
+          </span>
+        `;
+
+        const order = MCDM_ALTS.map((alt, i) => ({ alt, i, ci: ci[i], rt: rTop[i], phi: phi[i], rp: rPro[i] }))
+          .sort((a, b) => a.rt - b.rt);
+
+        document.getElementById("mcdm-ranking-body").innerHTML = order.map((row) => `
+          <tr class="${row.rt === 1 ? "is-winner" : ""}">
+            <td>${row.alt}</td>
+            <td class="num">${row.ci.toFixed(4)}</td>
+            <td class="num">${row.rt}</td>
+            <td class="num">${row.phi >= 0 ? "+" : ""}${row.phi.toFixed(4)}</td>
+            <td class="num">${row.rp}</td>
+          </tr>
+        `).join("");
+
+        if (plotlyReady) {
+          const isNarrow = window.innerWidth <= 640;
+          const altsRev = order.map((r) => r.alt).slice().reverse();
+          const ciRev = order.map((r) => r.ci).slice().reverse();
+          const phiRev = order.map((r) => r.phi).slice().reverse();
+
+          const traces = [
+            {
+              y: altsRev,
+              x: ciRev,
+              type: "bar",
+              orientation: "h",
+              name: "TOPSIS (Ci)",
+              marker: { color: "#154C79" },
+              xaxis: "x",
+              yaxis: "y"
+            },
+            {
+              y: altsRev,
+              x: phiRev,
+              type: "bar",
+              orientation: "h",
+              name: "PROMETHEE II (phi)",
+              marker: { color: phiRev.map((v) => (v >= 0 ? "#14532D" : "#991B1B")) },
+              xaxis: "x2",
+              yaxis: "y2"
+            }
+          ];
+
+          const layout = isNarrow
+            ? {
+                ...PLOT_LAYOUT_BASE,
+                hovermode: "closest",
+                grid: { rows: 2, columns: 1, pattern: "independent" },
+                xaxis: { title: "Skor TOPSIS (Ci)", range: [0, 1.0], domain: [0, 1], gridcolor: "#EEEDE7" },
+                yaxis: { domain: [0.58, 1], automargin: true },
+                xaxis2: { title: "Net Flow PROMETHEE II (phi)", range: [-1.05, 0.85], domain: [0, 1], zeroline: true, gridcolor: "#EEEDE7" },
+                yaxis2: { domain: [0, 0.42], automargin: true },
+                margin: { t: 28, r: 12, b: 44, l: 112 },
+                legend: { orientation: "h", y: 1.04, yanchor: "bottom", x: 0 }
+              }
+            : {
+                ...PLOT_LAYOUT_BASE,
+                hovermode: "closest",
+                grid: { rows: 1, columns: 2, pattern: "independent" },
+                xaxis: { title: "Skor TOPSIS (Ci)", range: [0, 1.0], domain: [0, 0.45], gridcolor: "#EEEDE7" },
+                xaxis2: { title: "Net Flow PROMETHEE II (phi)", range: [-1.05, 0.85], domain: [0.55, 1], zeroline: true, gridcolor: "#EEEDE7" },
+                yaxis: { automargin: true },
+                yaxis2: { showticklabels: false, matches: "y" },
+                margin: { t: 24, r: 16, b: 48, l: 130 },
+                legend: { orientation: "h", y: 1.14, x: 0 }
+              };
+          Plotly.react("chart-mcdm", traces, layout, PLOT_CONFIG);
+        }
+      }
+
+      // Accessible Tabs + Keyboard Nav
+      function initTabs() {
+        const tabs = Array.from(document.querySelectorAll("[role='tab']"));
+        const panels = Array.from(document.querySelectorAll("[role='tabpanel']"));
+
+        function activateTab(tab) {
+          tabs.forEach((t) => {
+            const selected = t === tab;
+            t.setAttribute("aria-selected", String(selected));
+            t.tabIndex = selected ? 0 : -1;
+          });
+          panels.forEach((p) => {
+            p.hidden = p.id !== tab.getAttribute("aria-controls");
+          });
+          if (plotlyReady) {
+            if (tab.id === "tab-forecast") {
+              Plotly.Plots.resize("chart-history");
+              if (selectedModels.size > 0) Plotly.Plots.resize("chart-compare");
+            } else {
+              updateMcdmView();
+              Plotly.Plots.resize("chart-mcdm");
+            }
+          }
+        }
+
+        tabs.forEach((tab, idx) => {
+          tab.addEventListener("click", () => activateTab(tab));
+          tab.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowRight") {
+              e.preventDefault();
+              const next = tabs[(idx + 1) % tabs.length];
+              next.focus();
+              activateTab(next);
+            } else if (e.key === "ArrowLeft") {
+              e.preventDefault();
+              const prev = tabs[(idx - 1 + tabs.length) % tabs.length];
+              prev.focus();
+              activateTab(prev);
+            }
+          });
+        });
+      }
+
+      // Bootstrap
+      document.addEventListener("DOMContentLoaded", () => {
+        renderForecastTable();
+        renderLembar5AndSensitivity();
+        renderModelFilters();
+        renderWeightControls();
+        initTabs();
+        updateMcdmView();
+
+        document.getElementById("btn-show-all").addEventListener("click", () => {
+          FORECAST_SERIES.forEach((s) => selectedModels.add(s.id));
+          renderModelFilters();
+          renderCompareChart();
+        });
+
+        document.getElementById("btn-clear-all").addEventListener("click", () => {
+          selectedModels.clear();
+          renderModelFilters();
+          renderCompareChart();
+        });
+
+        document.getElementById("btn-empty-restore").addEventListener("click", () => {
+          FORECAST_SERIES.forEach((s) => selectedModels.add(s.id));
+          renderModelFilters();
+          renderCompareChart();
+        });
+
+        document.getElementById("btn-reset-ahp").addEventListener("click", () => {
+          activePreset = "base";
+          currentWeights = AHP_BASE_WEIGHTS.slice();
+          syncSliderDOM();
+          updateMcdmView();
+        });
+
+        const loadEl = document.getElementById("global-load-state");
+        const errEl = document.getElementById("global-error-state");
+
+        if (typeof window.Plotly !== "undefined") {
+          plotlyReady = true;
+          loadEl.hidden = true;
+          renderHistoryChart();
+          renderCompareChart();
+          let resizeTimer = null;
+          window.addEventListener("resize", () => {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => {
+              if (!document.getElementById("panel-forecast").hidden) {
+                renderHistoryChart();
+                renderCompareChart();
+              } else {
+                updateMcdmView();
+              }
+            }, 150);
+          });
+        } else {
+          loadEl.hidden = true;
+          errEl.hidden = false;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
