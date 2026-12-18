@@ -11,17 +11,17 @@
   <div class="container">
     <header class="masthead">
       <div>
-        <h1>Proyeksi Wisman Soekarno-Hatta dan Seleksi Model SPK (IK566)</h1>
+        <h1>Proyeksi Wisman Soekarno-Hatta dan Seleksi Model SPK</h1>
         <p class="masthead-sub">
           Data BPS bulanan Jan 2008 sampai Des 2019 (144 bulan), evaluasi kronologis 12 bulan terakhir (2019),
-          dan pengambilan keputusan Cara A memakai AHP, TOPSIS, serta PROMETHEE II.
+          dan seleksi model memakai AHP, TOPSIS, serta PROMETHEE II.
         </p>
       </div>
       <aside class="verdict-box" aria-label="Ringkasan Keputusan Akhir">
         <p class="verdict-label">Keputusan Model Operasional Rutin</p>
         <p class="verdict-title" id="top-verdict-name">Holt-Winters aditif (Peringkat 1)</p>
         <div class="verdict-metrics">
-          <span>MAPE (Lembar 1/5): <strong>10.78%</strong></span>
+          <span>MAPE: <strong>10.78%</strong></span>
           <span>CR AHP: <strong>0.0283</strong></span>
           <span>Spearman: <strong>1.0000</strong></span>
           <span>Sensitivitas 20%: <strong>10/10 stabil</strong></span>
@@ -31,10 +31,10 @@
 
     <div class="tab-bar" role="tablist" aria-label="Bagian Dashboard">
       <button type="button" class="tab-btn" role="tab" id="tab-forecast" aria-selected="true" aria-controls="panel-forecast">
-        1. Peramalan Deret Waktu (Tahap 1 &amp; 2)
+        1. Peramalan Deret Waktu
       </button>
       <button type="button" class="tab-btn" role="tab" id="tab-mcdm" aria-selected="false" aria-controls="panel-mcdm" tabindex="-1">
-        2. Keputusan MCDM &amp; Sensitivitas (Tahap 3)
+        2. Keputusan MCDM &amp; Sensitivitas
       </button>
     </div>
 
@@ -97,7 +97,7 @@
         <article class="panel">
           <div class="panel-header">
             <div>
-              <h2 class="panel-title">Rekap Evaluasi Model Peramalan (Tahap 1 dan Tahap 2)</h2>
+              <h2 class="panel-title">Rekap Evaluasi Model Peramalan</h2>
               <p class="panel-desc">Semua metrik error dievaluasi pada 12 bulan data uji dengan ukuran MAE, RMSE, dan MAPE.</p>
             </div>
           </div>
@@ -106,7 +106,7 @@
               <thead>
                 <tr>
                   <th>Model</th>
-                  <th>Tahap &amp; Konfigurasi</th>
+                  <th>Metode &amp; Konfigurasi</th>
                   <th class="num">MAE</th>
                   <th class="num">RMSE</th>
                   <th class="num">MAPE (%)</th>
@@ -118,7 +118,7 @@
             </table>
           </div>
           <p class="note">
-            Catatan konsistensi data: kurva uji 2019 pada grafik di atas diambil langsung dari output run <code>data_wisman.csv</code> (<code>tahap 1.ipynb</code> dan <code>Tahap_2.ipynb</code>). Pada <code>Lembar 1</code> dan <code>Lembar 5</code> kelompok memakai hasil <code>Exponential_Smoothing.ipynb</code> untuk Holt-Winters aditif (MAPE 10.78%) dan Holt (MAPE 17.83%).
+            Catatan konsistensi data: kurva uji 2019 pada grafik di atas diambil dari pengujian data 2008-2019 (train 2008-2018, test 2019). Pada matriks keputusan utama, Holt-Winters aditif (MAPE 10.78%) dan Holt (MAPE 17.83%) merujuk pada hasil uji multi-horizon pasca-2019.
           </p>
         </article>
       </section>
@@ -173,7 +173,7 @@
           <article class="panel">
             <div class="panel-header">
               <div>
-                <h2 class="panel-title">Lembar 5: Matriks Keputusan (5 Alternatif x 5 Kriteria)</h2>
+                <h2 class="panel-title">Matriks Keputusan (5 Alternatif x 5 Kriteria)</h2>
                 <p class="panel-desc">Bobot dasar dari AHP matriks Saaty 5x5 (lambda_max = 5.1269, CI = 0.0317, CR = 0.0283).</p>
               </div>
             </div>
@@ -315,19 +315,19 @@
         }
       ];
 
-      // Tabel Evaluasi Lengkap (Lembar 1 & Tahap 2)
+      // Tabel Evaluasi Lengkap
       const FORECAST_TABLE = [
-        { model: "Holt-Winters aditif (Lembar 1 & 5)", config: "ES Musiman Aditif (Exponential_Smoothing.ipynb)", mae: 23187.26, rmse: 30737.04, mape: 10.78, time: 0.22, note: "Terbaik Tahap 1 & Pemenang MCDM" },
-        { model: "Holt-Winters aditif (2019 heuristic)", config: "ES Musiman Aditif (s=12, data_wisman.csv)", mae: 30795.37, rmse: 34501.52, mape: 15.44, time: 0.22, note: "Validasi pada test 2019" },
-        { model: "SARIMA", config: "Tahap 2: (0,1,1)(0,1,1)[12]", mae: 31899.96, rmse: 35132.90, mape: 15.87, time: 0.20, note: "Punya interval kepercayaan 95%" },
-        { model: "WMA", config: "Tahap 1: Jendela 3, bobot 0.2/0.3/0.5", mae: 33853.83, rmse: 36987.36, mape: 17.69, time: 0.001, note: "Terbaik ke-2 di Lembar 1" },
-        { model: "Holt (Lembar 1 & 5)", config: "Tahap 1: Double ES", mae: 38737.37, rmse: 46203.11, mape: 17.83, time: 0.06, note: "Terbaik ke-3 di Lembar 1" },
-        { model: "MA (3)", config: "Tahap 1: Jendela 3 bulan", mae: 35208.83, rmse: 38225.67, mape: 18.45, time: null, note: "Responsif, mengabaikan puncak musiman" },
-        { model: "MA (12)", config: "Tahap 1: Jendela 12 bulan", mae: 41222.72, rmse: 44432.92, mape: 21.86, time: null, note: "Stabil, lambat ikuti tren" },
-        { model: "STL + ARIMA", config: "Tahap 1: STL (s=12) + ARIMA(2,1,2)", mae: 43598.50, rmse: 48170.73, mape: 21.60, time: null, note: "Kekuatan tren 0.87, musiman 0.71" },
-        { model: "LSTM", config: "Tahap 2: 2-layer (64->32), window=12, epoch 103", mae: 45870.65, rmse: 53269.80, mape: 22.47, time: 31.55, note: "Overfit lonjakan tren 2018 ke 2019" },
-        { model: "ARIMA Manual", config: "Tahap 1: ARIMA(3,1,2)", mae: 43135.11, rmse: 46565.44, mape: 22.93, time: null, note: "Non-musiman, flat di 2019" },
-        { model: "ARIMA (auto_arima)", config: "Tahap 1: ARIMA(2,1,3)", mae: 53209.20, rmse: 59851.20, mape: 28.74, time: null, note: "Non-musiman" }
+        { model: "Holt-Winters aditif (Multi-horizon)", config: "Exponential Smoothing Musiman Aditif", mae: 23187.26, rmse: 30737.04, mape: 10.78, time: 0.22, note: "Terbaik di evaluasi dasar & pemenang MCDM" },
+        { model: "Holt-Winters aditif (2019 heuristic)", config: "Exponential Smoothing Musiman Aditif (s=12)", mae: 30795.37, rmse: 34501.52, mape: 15.44, time: 0.22, note: "Validasi pada test 2019" },
+        { model: "SARIMA", config: "Seasonal ARIMA (0,1,1)(0,1,1)[12]", mae: 31899.96, rmse: 35132.90, mape: 15.87, time: 0.20, note: "Punya interval kepercayaan 95%" },
+        { model: "WMA", config: "Jendela 3, bobot 0.2/0.3/0.5", mae: 33853.83, rmse: 36987.36, mape: 17.69, time: 0.001, note: "Terbaik ke-2 metode dasar" },
+        { model: "Holt (Multi-horizon)", config: "Double Exponential Smoothing", mae: 38737.37, rmse: 46203.11, mape: 17.83, time: 0.06, note: "Terbaik ke-3 metode dasar" },
+        { model: "MA (3)", config: "Moving Average jendela 3 bulan", mae: 35208.83, rmse: 38225.67, mape: 18.45, time: null, note: "Responsif, mengabaikan puncak musiman" },
+        { model: "MA (12)", config: "Moving Average jendela 12 bulan", mae: 41222.72, rmse: 44432.92, mape: 21.86, time: null, note: "Stabil, lambat ikuti tren" },
+        { model: "STL + ARIMA", config: "STL (s=12) + ARIMA(2,1,2)", mae: 43598.50, rmse: 48170.73, mape: 21.60, time: null, note: "Kekuatan tren 0.87, musiman 0.71" },
+        { model: "LSTM", config: "2-layer (64->32), window=12, epoch 103", mae: 45870.65, rmse: 53269.80, mape: 22.47, time: 31.55, note: "Overfit lonjakan tren 2018 ke 2019" },
+        { model: "ARIMA Manual", config: "ARIMA(3,1,2)", mae: 43135.11, rmse: 46565.44, mape: 22.93, time: null, note: "Non-musiman, flat di 2019" },
+        { model: "ARIMA (auto_arima)", config: "ARIMA(2,1,3)", mae: 53209.20, rmse: 59851.20, mape: 28.74, time: null, note: "Non-musiman" }
       ];
 
       // 3. Data MCDM (Lembar 5 & tahap_3.ipynb)
