@@ -11,7 +11,7 @@
   <div class="container">
     <header class="masthead">
       <div>
-        <h1>Proyeksi Wisman Soekarno-Hatta dan Seleksi Model SPK</h1>
+        <h1>Peramalan Wisman Soekarno-Hatta (Uji 2019) dan Seleksi Model SPK</h1>
         <p class="masthead-sub">
           Data BPS bulanan Jan 2008 sampai Des 2019 (144 bulan), evaluasi kronologis 12 bulan terakhir (2019),
           dan seleksi model memakai AHP, TOPSIS, serta PROMETHEE II.
@@ -19,12 +19,12 @@
       </div>
       <aside class="verdict-box" aria-label="Ringkasan Keputusan Akhir">
         <p class="verdict-label">Keputusan Model Operasional Rutin</p>
-        <p class="verdict-title" id="top-verdict-name">HW multiplikatif (Peringkat 1)</p>
+        <p class="verdict-title" id="top-verdict-name">Menghitung...</p>
         <div class="verdict-metrics">
-          <span>MAPE: <strong>14.10%</strong></span>
-          <span>CR AHP: <strong>0.0283</strong></span>
-          <span>Spearman: <strong>1.0000</strong></span>
-          <span>Sensitivitas 20%: <strong>10/10 stabil</strong></span>
+          <span>MAPE: <strong id="verdict-mape">-</strong></span>
+          <span>CR AHP: <strong id="verdict-cr">-</strong></span>
+          <span>Spearman: <strong id="verdict-rho">-</strong></span>
+          <span>Sensitivitas 20%: <strong id="verdict-stability">-</strong></span>
         </div>
       </aside>
     </header>
@@ -174,7 +174,7 @@
             <div class="panel-header">
               <div>
                 <h2 class="panel-title">Matriks Keputusan (5 Alternatif x 5 Kriteria)</h2>
-                <p class="panel-desc">Bobot dasar dari AHP matriks Saaty 5x5 (lambda_max = 5.1269, CI = 0.0317, CR = 0.0283).</p>
+                <p class="panel-desc" id="ahp-consistency-desc">Bobot dasar dari AHP matriks Saaty 5x5.</p>
               </div>
             </div>
             <div class="table-wrap">
@@ -219,15 +219,25 @@
               </table>
             </div>
             <p class="note">
-              Rekomendasi operasional: gunakan <strong>Holt-Winters multiplikatif</strong> untuk proyeksi rutin bulanan Bandara Soekarno-Hatta, dengan evaluasi ulang berkala bila terjadi guncangan ekstrem (structural break).
+              Rekomendasi operasional: gunakan <strong id="rec-model-name">-</strong> untuk peramalan rutin bulanan Bandara Soekarno-Hatta, dengan evaluasi ulang berkala bila terjadi guncangan ekstrem (structural break).
             </p>
+            <ul class="risk-list">
+              <li>Risiko bias saat tren melambat: rata-rata kunjungan turun dari 234.549 (2018) ke 201.600 (2019); model musiman bertren cenderung overestimate (SARIMA di atas aktual pada 11 dari 12 bulan uji).</li>
+              <li>Keterbatasan ketidakpastian: hanya SARIMA yang menyediakan interval kepercayaan 95% analitik bawaan, sedangkan HW multiplikatif memerlukan simulasi tambahan.</li>
+              <li>Subjektivitas bobot dan skor: penilaian K3 sampai K5 serta matriks AHP bersifat subjektif; uji sensitivitas ±20% hanya mengubah bobot kriteria, bukan skor alternatif.</li>
+            </ul>
           </article>
         </div>
       </section>
     </main>
 
     <footer class="footer">
-      <span>Sumber data: BPS Kunjungan Wisman Soekarno-Hatta (2008 sampai 2019)</span>
+      <span>
+        Sumber data: <a href="https://www.bps.go.id/id/statistics-table/2/MTAzMyMh/jumlah-kunjungan-wisatawan-mancanegara-per-bulan-ke-indonesia-menurut-pintu-masuk--2008---sekarang.html" target="_blank" rel="noopener noreferrer">BPS Kunjungan Wisman Menurut Pintu Masuk (Soekarno-Hatta, 2008-2019)</a> (diakses 1 Desember 2026)
+      </span>
+      <span>
+        Stack: Python 3.13, pandas 2.2.3, statsmodels 0.15.0, pmdarima 2.1.1, scikit-learn 1.6.1, numpy 2.4.6, scipy 1.16.3, Plotly.js 2.35.2
+      </span>
     </footer>
   </div>
 
@@ -279,6 +289,14 @@
           color: "#0F766E",
           dash: "dash",
           values: [202542, 194215, 233702, 219986, 198366, 185043, 312200, 293140, 235865, 233780, 210379, 223346],
+          defaultOn: true
+        },
+        {
+          id: "hw_add",
+          name: "HW Aditif (add/add)",
+          color: "#6D28D9",
+          dash: "dashdot",
+          values: [206160, 199133, 240076, 225958, 204593, 193341, 318945, 299645, 239780, 238065, 214338, 231775],
           defaultOn: true
         },
         {
@@ -334,14 +352,21 @@
       ];
 
       // 3. Data MCDM
-      const MCDM_WINNER = "HW multiplikatif";
       const MCDM_ALTS = ["HW multiplikatif", "HW aditif", "SARIMA", "WMA", "LSTM"];
+      const AHP_MATRIX = [
+        [1, 7, 3, 3, 5],
+        [1 / 7, 1, 1 / 5, 1 / 5, 1 / 3],
+        [1 / 3, 5, 1, 1, 3],
+        [1 / 3, 5, 1, 1, 3],
+        [1 / 5, 3, 1 / 3, 1 / 3, 1]
+      ];
+      const AHP_RI_5 = 1.12;
       const MCDM_CRIT = [
-        { key: "K1", name: "MAPE (%)", type: "cost", w: 0.4691, q: 1.0, p: 5.0 },
-        { key: "K2", name: "Waktu Latih (dtk)", type: "cost", w: 0.0427, q: 1.0, p: 15.0 },
-        { key: "K3", name: "Interpretabilitas (1-5)", type: "benefit", w: 0.2010, q: 0.0, p: 2.0 },
-        { key: "K4", name: "Interval Kepercayaan (1-5)", type: "benefit", w: 0.2010, q: 0.0, p: 2.0 },
-        { key: "K5", name: "Efisiensi Data (1-5)", type: "benefit", w: 0.0862, q: 0.0, p: 2.0 }
+        { key: "K1", name: "MAPE (%)", type: "cost", q: 1.0, p: 5.0 },
+        { key: "K2", name: "Waktu Latih (dtk)", type: "cost", q: 1.0, p: 15.0 },
+        { key: "K3", name: "Interpretabilitas (1-5)", type: "benefit", q: 0.0, p: 2.0 },
+        { key: "K4", name: "Interval Kepercayaan (1-5)", type: "benefit", q: 0.0, p: 2.0 },
+        { key: "K5", name: "Efisiensi Data (1-5)", type: "benefit", q: 0.0, p: 2.0 }
       ];
       const MCDM_MATRIX = [
         [14.10, 0.08, 4, 4, 4],
@@ -350,7 +375,31 @@
         [17.69, 0.001, 5, 1, 5],
         [22.47, 31.55, 1, 1, 1]
       ];
-      const AHP_BASE_WEIGHTS = MCDM_CRIT.map((c) => c.w);
+
+      function computeAhp(matrix, ri) {
+        const n = matrix.length;
+        let v = new Array(n).fill(1 / n);
+        for (let iter = 0; iter < 100; iter++) {
+          const next = new Array(n).fill(0);
+          for (let i = 0; i < n; i++) {
+            for (let j = 0; j < n; j++) next[i] += matrix[i][j] * v[j];
+          }
+          const sum = next.reduce((a, b) => a + b, 0);
+          const norm = next.map((x) => x / sum);
+          const diff = norm.reduce((acc, x, i) => acc + Math.abs(x - v[i]), 0);
+          v = norm;
+          if (diff < 1e-12) break;
+        }
+        const av = matrix.map((row) => row.reduce((s, val, j) => s + val * v[j], 0));
+        const lambdaMax = av.reduce((s, val, i) => s + val / v[i], 0) / n;
+        const ci = (lambdaMax - n) / (n - 1);
+        const cr = ci / ri;
+        return { weights: v, lambdaMax, ci, cr };
+      }
+
+      const AHP_BASE = computeAhp(AHP_MATRIX, AHP_RI_5);
+      const AHP_BASE_WEIGHTS = AHP_BASE.weights.slice();
+      MCDM_CRIT.forEach((c, idx) => { c.w = AHP_BASE_WEIGHTS[idx]; });
       let currentWeights = AHP_BASE_WEIGHTS.slice();
       let activePreset = "base";
       let plotlyReady = false;
@@ -447,11 +496,47 @@
         return 1 - (6 * d2) / (n * (n * n - 1));
       }
 
+      const BASE_CI = computeTopsis(MCDM_MATRIX, AHP_BASE_WEIGHTS, MCDM_CRIT);
+      const BASE_PHI = computePromethee2(MCDM_MATRIX, AHP_BASE_WEIGHTS, MCDM_CRIT);
+      const BASE_RT = getRanks(BASE_CI);
+      const BASE_RP = getRanks(BASE_PHI);
+      const BASE_RHO = spearman(BASE_RT, BASE_RP);
+      const BASE_WINNER_IDX = BASE_RT.indexOf(1);
+      const BASE_WINNER = MCDM_ALTS[BASE_WINNER_IDX];
+      const BASE_WINNER_MAPE = MCDM_MATRIX[BASE_WINNER_IDX][0];
+      const SENSITIVITY_ROWS = [];
+      MCDM_CRIT.forEach((c, idx) => {
+        [0.20, -0.20].forEach((delta) => {
+          const raw = AHP_BASE_WEIGHTS.slice();
+          raw[idx] = raw[idx] * (1 + delta);
+          const norm = normalizeWeights(raw);
+          const ci = computeTopsis(MCDM_MATRIX, norm, MCDM_CRIT);
+          const phi = computePromethee2(MCDM_MATRIX, norm, MCDM_CRIT);
+          const winT = MCDM_ALTS[ci.indexOf(Math.max(...ci))];
+          const winP = MCDM_ALTS[phi.indexOf(Math.max(...phi))];
+          const stable = winT === BASE_WINNER && winP === BASE_WINNER;
+          SENSITIVITY_ROWS.push({ key: c.key, delta, weight: norm[idx], winT, winP, stable });
+        });
+      });
+      const BASE_STABLE_COUNT = SENSITIVITY_ROWS.filter((r) => r.stable).length;
+
+      function renderVerdictSummary() {
+        document.getElementById("top-verdict-name").textContent = `${BASE_WINNER} (Peringkat 1)`;
+        document.getElementById("verdict-mape").textContent = `${BASE_WINNER_MAPE.toFixed(2)}%`;
+        document.getElementById("verdict-cr").textContent = AHP_BASE.cr.toFixed(4);
+        document.getElementById("verdict-rho").textContent = BASE_RHO.toFixed(4);
+        document.getElementById("verdict-stability").textContent = `${BASE_STABLE_COUNT}/${SENSITIVITY_ROWS.length} stabil`;
+        document.getElementById("ahp-consistency-desc").textContent =
+          `Bobot dasar dari AHP matriks Saaty 5x5 (lambda_max = ${AHP_BASE.lambdaMax.toFixed(4)}, CI = ${AHP_BASE.ci.toFixed(4)}, CR = ${AHP_BASE.cr.toFixed(4)}).`;
+        document.getElementById("rec-model-name").textContent = BASE_WINNER;
+      }
+
       // Render Static Tables (work even without Plotly CDN)
       function renderForecastTable() {
         const tbody = document.getElementById("forecast-table-body");
-        tbody.innerHTML = FORECAST_TABLE.map((r, idx) => `
-          <tr class="${idx === 0 ? "is-winner" : ""}">
+        const winnerKey = BASE_WINNER.toLowerCase();
+        tbody.innerHTML = FORECAST_TABLE.map((r) => `
+          <tr class="${r.model.toLowerCase() === winnerKey ? "is-winner" : ""}">
             <td>${r.model}</td>
             <td>${r.config}</td>
             <td class="num">${r.mae.toLocaleString("id-ID", { minimumFractionDigits: 2 })}</td>
@@ -466,7 +551,7 @@
       function renderMatrixAndSensitivity() {
         const l5Body = document.getElementById("mcdm-matrix-body");
         l5Body.innerHTML = MCDM_ALTS.map((alt, i) => `
-          <tr class="${alt === MCDM_WINNER ? "is-winner" : ""}">
+          <tr class="${alt === BASE_WINNER ? "is-winner" : ""}">
             <td>${alt}</td>
             <td class="num">${MCDM_MATRIX[i][0].toFixed(2)}</td>
             <td class="num">${MCDM_MATRIX[i][1]}</td>
@@ -477,29 +562,15 @@
         `).join("");
 
         const sensBody = document.getElementById("sensitivity-table-body");
-        const rows = [];
-        MCDM_CRIT.forEach((c, idx) => {
-          [0.20, -0.20].forEach((delta) => {
-            const raw = AHP_BASE_WEIGHTS.slice();
-            raw[idx] = raw[idx] * (1 + delta);
-            const norm = normalizeWeights(raw);
-            const ci = computeTopsis(MCDM_MATRIX, norm, MCDM_CRIT);
-            const phi = computePromethee2(MCDM_MATRIX, norm, MCDM_CRIT);
-            const winT = MCDM_ALTS[ci.indexOf(Math.max(...ci))];
-            const winP = MCDM_ALTS[phi.indexOf(Math.max(...phi))];
-            const stable = winT === MCDM_WINNER && winP === MCDM_WINNER;
-            rows.push(`
-              <tr>
-                <td>${c.key} (${delta > 0 ? "+20%" : "-20%"})</td>
-                <td class="num">${norm[idx].toFixed(4)}</td>
-                <td>${winT}</td>
-                <td>${winP}</td>
-                <td><span class="tag ${stable ? "tag-ok" : "tag-warn"}">${stable ? "Stabil" : "Berubah"}</span></td>
-              </tr>
-            `);
-          });
-        });
-        sensBody.innerHTML = rows.join("");
+        sensBody.innerHTML = SENSITIVITY_ROWS.map((r) => `
+          <tr>
+            <td>${r.key} (${r.delta > 0 ? "+20%" : "-20%"})</td>
+            <td class="num">${r.weight.toFixed(4)}</td>
+            <td>${r.winT}</td>
+            <td>${r.winP}</td>
+            <td><span class="tag ${r.stable ? "tag-ok" : "tag-warn"}">${r.stable ? "Stabil" : "Berubah"}</span></td>
+          </tr>
+        `).join("");
       }
 
       // Render Model Checkboxes
@@ -826,6 +897,7 @@
 
       // Bootstrap
       document.addEventListener("DOMContentLoaded", () => {
+        renderVerdictSummary();
         renderForecastTable();
         renderMatrixAndSensitivity();
         renderModelFilters();
